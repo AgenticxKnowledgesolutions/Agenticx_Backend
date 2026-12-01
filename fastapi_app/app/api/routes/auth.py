@@ -50,9 +50,13 @@ from app.services.email_service import EmailService
 async def request_candidate_otp(request: Request, data: CandidateOTPRequest, db: AsyncSession = Depends(get_db)):
     email = data.email.strip().lower()
     # Check if candidate exists
-    stmt = select(CandidateApplication).where(CandidateApplication.email.ilike(email), CandidateApplication.is_deleted == False)
+    stmt = (
+        select(CandidateApplication)
+        .where(CandidateApplication.email.ilike(email), CandidateApplication.is_deleted == False)
+        .order_by(CandidateApplication.created_at.desc())
+    )
     res = await db.execute(stmt)
-    candidate = res.scalar_one_or_none()
+    candidate = res.scalars().first()
     if not candidate:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -129,9 +133,13 @@ async def verify_candidate_otp(data: CandidateOTPVerify, db: AsyncSession = Depe
     await db.commit()
     
     # Fetch candidate
-    cand_stmt = select(CandidateApplication).where(CandidateApplication.email.ilike(email), CandidateApplication.is_deleted == False)
+    cand_stmt = (
+        select(CandidateApplication)
+        .where(CandidateApplication.email.ilike(email), CandidateApplication.is_deleted == False)
+        .order_by(CandidateApplication.created_at.desc())
+    )
     cand_res = await db.execute(cand_stmt)
-    candidate = cand_res.scalar_one_or_none()
+    candidate = cand_res.scalars().first()
     if not candidate:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
