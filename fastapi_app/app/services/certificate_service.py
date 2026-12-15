@@ -480,10 +480,15 @@ class CertificateMetadataResolver:
         assoc_str = f" in association with <b>{partner}</b>" if partner else ""
         if cert_template == "participation":
             prog_name_str = f"<b>{program_type}</b> on " if program_type and program_type.lower() != "course" else ""
+            date_phrase = (
+                f"held on <b>{start_date_str}</b>"
+                if start_date_str == end_date_str
+                else f"held from <b>{start_date_str}</b> to <b>{end_date_str}</b>"
+            )
             return (
                 f"This is to certify that <b>{recipient_name}</b> has successfully participated in the "
-                f"{prog_name_str}<b>{course_name}</b> organized by <b>{organization_name}</b>{assoc_str} held from "
-                f"<b>{start_date_str}</b> to <b>{end_date_str}</b>. We appreciate your active participation and "
+                f"{prog_name_str}<b>{course_name}</b> organized by <b>{organization_name}</b>{assoc_str} {date_phrase}. "
+                f"We appreciate your active participation and "
                 f"wish you continued success in your academic and professional journey."
             )
         elif cert_template == "fdp":
@@ -653,13 +658,17 @@ class CertificateService:
             ]
             if data.get("associationWith"):
                 detail_rows.append(("In Association With", data["associationWith"]))
-            detail_rows.extend([
-                ("Mode", data["courseMode"]),
-                ("Duration & Hours", data["courseDuration"]),
-                ("Topics Covered", data["courseTopics"]),
-                ("Start Date", data["startDate"]),
-                ("End Date", data["endDate"]),
-            ])
+            detail_rows.append(("Mode", data["courseMode"]))
+            if (data.get("programType") or "").strip().lower() != "webinar":
+                detail_rows.append(("Duration & Hours", data["courseDuration"]))
+            detail_rows.append(("Topics Covered", data["courseTopics"]))
+            if data["startDate"] == data["endDate"]:
+                detail_rows.append(("Date", data["startDate"]))
+            else:
+                detail_rows.extend([
+                    ("Start Date", data["startDate"]),
+                    ("End Date", data["endDate"]),
+                ])
 
         label_w = 38 * mm
         row_leading = 6 * mm

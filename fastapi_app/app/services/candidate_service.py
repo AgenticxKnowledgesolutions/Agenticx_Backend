@@ -1205,8 +1205,14 @@ class CandidateService:
         updated_keys = []
         for key in updatable_fields:
             if key in data and data[key] is not None:
-                setattr(candidate, key, data[key])
+                val = data[key]
+                if key == "course_duration" and isinstance(val, str) and not val.strip():
+                    val = None
+                setattr(candidate, key, val)
                 updated_keys.append(key)
+
+        if "course_duration" in updated_keys and candidate.certificate_duration:
+            candidate.certificate_duration = candidate.course_duration
 
         candidate.updated_at = datetime.utcnow()
         await cls.add_timeline_event(
@@ -1278,7 +1284,10 @@ class CandidateService:
         ]
         for key in updatable_fields:
             if key in data and data[key] is not None:
-                setattr(candidate, key, data[key])
+                val = data[key]
+                if key == "certificate_duration" and isinstance(val, str) and not val.strip():
+                    val = None
+                setattr(candidate, key, val)
 
         candidate.updated_at = datetime.utcnow()
         await cls.add_timeline_event(
@@ -1546,7 +1555,7 @@ class CandidateService:
                         status_code=status.HTTP_400_BAD_REQUEST,
                         detail="Cannot mark status as Completed: Program Type is required."
                     )
-                if prog_val != "Faculty Development Programme" and not perf_val:
+                if prog_val not in ["Faculty Development Programme", "Webinar", "Workshop"] and not perf_val:
                     raise HTTPException(
                         status_code=status.HTTP_400_BAD_REQUEST,
                         detail="Cannot mark status as Completed: Performance is required for student programs."
