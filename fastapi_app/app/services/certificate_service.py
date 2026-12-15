@@ -552,8 +552,8 @@ class CertificateService:
         verification_url = f"{settings.CERTIFICATE_FRONTEND_URL.rstrip('/')}/verify?token={token}"
 
         if data.get("certTemplate") == "participation":
-            pdf_bytes = cls._generate_participation_landscape_pdf(data, verification_url)
-            return await cls._upload_certificate_bytes(candidate, pdf_bytes)
+            pdf_bytes = CertificateService._generate_participation_landscape_pdf(data, verification_url)
+            return await CertificateService._upload_certificate_bytes(candidate, pdf_bytes)
 
         # Draw PDF using ReportLab in-memory
         pdf_buffer = io.BytesIO()
@@ -814,7 +814,7 @@ class CertificateService:
 
         # Get pdf bytes from buffer
         pdf_bytes = pdf_buffer.getvalue()
-        return await cls._upload_certificate_bytes(candidate, pdf_bytes)
+        return await CertificateService._upload_certificate_bytes(candidate, pdf_bytes)
 
     @classmethod
     async def _upload_certificate_bytes(cls, candidate: CandidateApplication, pdf_bytes: bytes) -> CandidateApplication:
