@@ -58,7 +58,7 @@ import os
 import uuid
 from datetime import datetime
 import qrcode
-from reportlab.lib.pagesizes import A4, landscape
+from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
 from reportlab.lib.colors import HexColor
 from reportlab.pdfgen import canvas
@@ -551,10 +551,6 @@ class CertificateService:
         # Generate verification URL
         verification_url = f"{settings.CERTIFICATE_FRONTEND_URL.rstrip('/')}/verify?token={token}"
 
-        if data.get("certTemplate") == "participation":
-            pdf_bytes = CertificateService._generate_participation_landscape_pdf(data, verification_url)
-            return await CertificateService._upload_certificate_bytes(candidate, pdf_bytes)
-
         # Draw PDF using ReportLab in-memory
         pdf_buffer = io.BytesIO()
 
@@ -833,149 +829,6 @@ class CertificateService:
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail=f"Certificate generation or storage upload failed: {str(e)}"
             )
-
-    @classmethod
-    def _generate_participation_landscape_pdf(cls, data: Dict[str, Any], verification_url: str) -> bytes:
-        """Render a Landscape A4 Certificate of Participation using the webinar background template."""
-        from reportlab.platypus import Paragraph
-        from reportlab.lib.styles import ParagraphStyle
-
-        pdf_buffer = io.BytesIO()
-        c = canvas.Canvas(pdf_buffer, pagesize=landscape(A4))
-        width, height = landscape(A4)
-
-        NAVY_TEXT = HexColor("#0B2447")
-        TEAL_LINE = HexColor("#38B2AC")
-        PILL_BG = HexColor("#E6F0FA")
-
-        # ===================== Background Template Image =====================
-        assets_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "assets")
-        template_path = os.path.join(assets_dir, "webinar_template.jpg")
-        try:
-            tmpl_img = ImageReader(template_path)
-            c.drawImage(tmpl_img, 0, 0, width=width, height=height)
-        except Exception as e:
-            logger.error(f"Failed to load webinar_template.jpg: {e}")
-
-        # ===================== Top Logo & Organization =====================
-        logo_size = 13 * mm
-        logo_path = os.path.join(assets_dir, "AgenticX-removebg-preview.png")
-        try:
-            logo_img = ImageReader(logo_path)
-            c.drawImage(
-                logo_img,
-                width / 2 - logo_size / 2,
-                height - 21 * mm,
-                width=logo_size,
-                height=logo_size,
-                mask="auto",
-                preserveAspectRatio=True,
-            )
-        except Exception:
-            pass
-
-        c.setFillColor(NAVY_TEXT)
-        c.setFont("Helvetica-Bold", 15)
-        c.drawCentredString(width / 2, height - 28 * mm, "AGENTICX")
-
-        sub_text = "KNOWLEDGE SOLUTIONS LLP"
-        c.setFont("Helvetica", 7.5)
-        sub_w = c.stringWidth(sub_text, "Helvetica", 7.5)
-        sub_y = height - 33 * mm
-        c.setFillColor(NAVY_TEXT)
-        c.drawCentredString(width / 2, sub_y, sub_text)
-
-        c.setStrokeColor(TEAL_LINE)
-        c.setLineWidth(0.7)
-        c.line(width / 2 - sub_w / 2 - 14 * mm, sub_y + 1 * mm, width / 2 - sub_w / 2 - 3 * mm, sub_y + 1 * mm)
-        c.line(width / 2 + sub_w / 2 + 3 * mm, sub_y + 1 * mm, width / 2 + sub_w / 2 + 14 * mm, sub_y + 1 * mm)
-
-        # ===================== Title & Ribbon =====================
-        c.setFillColor(NAVY_TEXT)
-        c.setFont("Times-Roman", 33)
-        c.drawCentredString(width / 2, height - 63 * mm, "C E R T I F I C A T E")
-
-        c.setFillColor(HexColor("#FFFFFF"))
-        c.setFont("Helvetica-Bold", 10)
-        c.drawCentredString(width / 2, height - 78.2 * mm, "O F   P A R T I C I P A T I O N")
-
-        # ===================== Recipient =====================
-        c.setFillColor(NAVY_TEXT)
-        c.setFont("Helvetica", 9.5)
-        c.drawCentredString(width / 2, height - 94 * mm, "T H I S   C E R T I F I C A T E   I S   P R O U D L Y   P R E S E N T E D   T O")
-
-        recipient_name = (data["recipientName"] or "").upper()
-        name_font = "Times-Bold"
-        name_size = 22
-        while c.stringWidth(recipient_name, name_font, name_size) > 175 * mm and name_size > 14:
-            name_size -= 1
-        c.setFillColor(NAVY_TEXT)
-        c.setFont(name_font, name_size)
-        c.drawCentredString(width / 2, height - 110 * mm, recipient_name)
-
-        # ===================== Body Text =====================
-        body_style = ParagraphStyle(
-            "ParticipationBody",
-            fontName="Helvetica",
-            fontSize=10.5,
-            leading=16,
-            textColor=DARK_TEXT,
-            alignment=1,
-        )
-        p = Paragraph(data["bodyText"], body_style)
-        pw, ph = p.wrap(185 * mm, 44 * mm)
-        p.drawOn(c, (width - 185 * mm) / 2, height - 122 * mm - ph)
-
-        # ===================== Bottom Left: QR Verification =====================
-        qr_img = build_qr_image_from_url(verification_url)
-        if qr_img is not None:
-            qr_size = 17.5 * mm
-            qr_x = 42.5 * mm
-            qr_y = 22.8 * mm
-            c.drawImage(qr_img, qr_x, qr_y, width=qr_size, height=qr_size)
-
-        text_x = 71 * mm
-        c.setFont("Helvetica-Bold", 8.5)
-        c.setFillColor(NAVY_TEXT)
-        c.drawString(text_x, 34 * mm, "SCAN TO VERIFY")
-
-        id_label = f"ID: {data['certificateId']}"
-        c.setFont("Helvetica", 8)
-        id_w = c.stringWidth(id_label, "Helvetica", 8) + 6 * mm
-        c.setFillColor(PILL_BG)
-        c.roundRect(text_x - 1 * mm, 24.5 * mm, id_w, 6.5 * mm, 3 * mm, fill=1, stroke=0)
-        c.setFillColor(NAVY_TEXT)
-        c.drawString(text_x + 2 * mm, 26.5 * mm, id_label)
-
-        # ===================== Bottom Right: Signature =====================
-        sig_cx = 218 * mm
-        sig_path = os.path.join(assets_dir, "signature.png")
-        try:
-            sig_img = ImageReader(sig_path)
-            c.drawImage(
-                sig_img,
-                sig_cx - 18 * mm,
-                35.5 * mm,
-                width=36 * mm,
-                height=12 * mm,
-                mask="auto",
-                preserveAspectRatio=True,
-            )
-        except Exception:
-            pass
-
-        c.setFont("Helvetica-Bold", 10.5)
-        c.setFillColor(NAVY_TEXT)
-        c.drawCentredString(sig_cx, 28.5 * mm, data.get("signatoryName", "Anju Muraleedharan"))
-        c.setFont("Helvetica", 9)
-        c.setFillColor(GREY_TEXT)
-        c.drawCentredString(sig_cx, 24 * mm, data.get("signatoryTitle", "Managing Partner"))
-
-        c.showPage()
-        c.save()
-
-        pdf_buffer.seek(0)
-        return pdf_buffer.getvalue()
 
     @staticmethod
     async def regenerate_certificate(db: AsyncSession, candidate: CandidateApplication) -> CandidateApplication:
