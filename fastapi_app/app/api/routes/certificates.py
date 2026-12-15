@@ -1,5 +1,6 @@
 import io
 from datetime import datetime
+from typing import List
 import httpx
 from fastapi import APIRouter, Depends, status, HTTPException, Request
 from fastapi.responses import StreamingResponse
@@ -21,6 +22,53 @@ from app.core.security import verify_certificate_token
 router = APIRouter(prefix="/certificates", tags=["certificates"])
 
 
+async def _query_valid_certificates_by_email_dob(
+    db: AsyncSession,
+    payload: CertificateFetchRequest,
+) -> List[CandidateApplication]:
+    """Find all valid, non-deleted certificates matching candidate email and date of birth."""
+    email = payload.email.strip().lower()
+    try:
+        dob = datetime.strptime(payload.dob, "%Y-%m-%d").date()
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid date of birth format. Must be YYYY-MM-DD.",
+        )
+
+    stmt = (
+        select(CandidateApplication)
+        .where(
+            func.date(CandidateApplication.date_of_birth) == dob,
+            func.lower(CandidateApplication.email) == email,
+            CandidateApplication.certificate_status == "valid",
+            CandidateApplication.is_deleted == False,
+        )
+        .order_by(
+            CandidateApplication.completed_at.desc().nullslast(),
+            CandidateApplication.created_at.desc(),
+        )
+    )
+    res = await db.execute(stmt)
+    return list(res.scalars().all())
+
+
+def _to_certificate_fetch_response(matched_candidate: CandidateApplication) -> CertificateFetchResponse:
+    """Map a CandidateApplication row to CertificateFetchResponse."""
+    date_str = (
+        matched_candidate.completed_at.strftime("%B %d, %Y")
+        if matched_candidate.completed_at
+        else ""
+    )
+    return CertificateFetchResponse(
+        name=matched_candidate.full_name,
+        course=matched_candidate.course_applied or "Professional Certification Program",
+        completion_date=date_str,
+        certificate_url=matched_candidate.certificate_url or "",
+        certificate_id=matched_candidate.application_number or matched_candidate.certificate_id or "",
+    )
+
+
 @router.post("/fetch", response_model=CertificateFetchResponse)
 @limiter.limit("10/minute")
 async def fetch_certificate(
@@ -32,45 +80,30 @@ async def fetch_certificate(
 
     Rate-limited to prevent brute forcing.
     """
-    email = payload.email.strip().lower()
-    try:
-        # Parse the expected dob format YYYY-MM-DD
-        dob = datetime.strptime(payload.dob, "%Y-%m-%d").date()
-    except ValueError:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid date of birth format. Must be YYYY-MM-DD.",
-        )
-
-    # Search for candidate by date of birth and email (comparing only date portion and lowercase email)
-    stmt = select(CandidateApplication).where(
-        func.date(CandidateApplication.date_of_birth) == dob,
-        func.lower(CandidateApplication.email) == email,
-        CandidateApplication.certificate_status == "valid"
-    )
-    res = await db.execute(stmt)
-    matched_candidate = res.scalar_one_or_none()
-
-    if not matched_candidate:
+    matches = await _query_valid_certificates_by_email_dob(db, payload)
+    if not matches:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="No candidate matches the provided email and date of birth.",
         )
+    return _to_certificate_fetch_response(matches[0])
 
-    # Format completed date nicely
-    date_str = (
-        matched_candidate.completed_at.strftime("%B %d, %Y")
-        if matched_candidate.completed_at
-        else ""
-    )
 
-    return CertificateFetchResponse(
-        name=matched_candidate.full_name,
-        course=matched_candidate.course_applied or "Professional Certification Program",
-        completion_date=date_str,
-        certificate_url=matched_candidate.certificate_url or "",
-        certificate_id=matched_candidate.application_number or matched_candidate.certificate_id or "",
-    )
+@router.post("/fetch-all", response_model=List[CertificateFetchResponse])
+@limiter.limit("10/minute")
+async def fetch_all_certificates(
+    request: Request,
+    payload: CertificateFetchRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    """Public endpoint to fetch all generated certificates matching candidate email and date of birth."""
+    matches = await _query_valid_certificates_by_email_dob(db, payload)
+    if not matches:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No candidate matches the provided email and date of birth.",
+        )
+    return [_to_certificate_fetch_response(c) for c in matches]
 
 @router.get("/verify", response_model=CertificateVerifyResponse)
 async def verify_certificate_by_token(
