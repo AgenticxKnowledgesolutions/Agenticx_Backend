@@ -836,7 +836,7 @@ class CertificateService:
 
     @classmethod
     def _generate_participation_landscape_pdf(cls, data: Dict[str, Any], verification_url: str) -> bytes:
-        """Render a clean Landscape A4 Certificate of Participation (Webinars / Workshops)."""
+        """Render a Landscape A4 Certificate of Participation using the webinar background template."""
         from reportlab.platypus import Paragraph
         from reportlab.lib.styles import ParagraphStyle
 
@@ -844,73 +844,28 @@ class CertificateService:
         c = canvas.Canvas(pdf_buffer, pagesize=landscape(A4))
         width, height = landscape(A4)
 
-        BLUE_DARK = HexColor("#0A2E73")
-        BLUE_MID = HexColor("#1D63DC")
-        BLUE_LIGHT = HexColor("#38BDF8")
-        GOLD = HexColor("#D4AF37")
-        GOLD_DARK = HexColor("#B68A1E")
+        NAVY_TEXT = HexColor("#0B2447")
+        TEAL_LINE = HexColor("#38B2AC")
+        PILL_BG = HexColor("#E6F0FA")
 
-        # ===================== Geometric Diagonal Corner Accents =====================
-        c.saveState()
-        p1 = c.beginPath()
-        p1.moveTo(0, height)
-        p1.lineTo(42 * mm, height)
-        p1.lineTo(0, height - 125 * mm)
-        p1.close()
-        c.setFillColor(BLUE_DARK)
-        c.drawPath(p1, fill=1, stroke=0)
+        # ===================== Background Template Image =====================
+        assets_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "assets")
+        template_path = os.path.join(assets_dir, "webinar_template.jpg")
+        try:
+            tmpl_img = ImageReader(template_path)
+            c.drawImage(tmpl_img, 0, 0, width=width, height=height)
+        except Exception as e:
+            logger.error(f"Failed to load webinar_template.jpg: {e}")
 
-        p2 = c.beginPath()
-        p2.moveTo(0, height - 45 * mm)
-        p2.lineTo(28 * mm, height - 10 * mm)
-        p2.lineTo(46 * mm, height - 10 * mm)
-        p2.lineTo(0, height - 145 * mm)
-        p2.close()
-        c.setFillColor(BLUE_MID)
-        c.drawPath(p2, fill=1, stroke=0)
-
-        p3 = c.beginPath()
-        p3.moveTo(width, 0)
-        p3.lineTo(width - 42 * mm, 0)
-        p3.lineTo(width, 125 * mm)
-        p3.close()
-        c.setFillColor(BLUE_DARK)
-        c.drawPath(p3, fill=1, stroke=0)
-
-        p4 = c.beginPath()
-        p4.moveTo(width, 45 * mm)
-        p4.lineTo(width - 28 * mm, 10 * mm)
-        p4.lineTo(width - 46 * mm, 10 * mm)
-        p4.lineTo(width, 145 * mm)
-        p4.close()
-        c.setFillColor(BLUE_MID)
-        c.drawPath(p4, fill=1, stroke=0)
-
-        # Clean inner accent lines (top-right & bottom-left)
-        c.setStrokeColor(BLUE_DARK)
-        c.setLineWidth(1.5)
-        c.line(80 * mm, height - 12 * mm, width - 14 * mm, height - 12 * mm)
-        c.line(width - 14 * mm, height - 12 * mm, width - 14 * mm, height - 55 * mm)
-
-        c.line(14 * mm, 12 * mm, width - 80 * mm, 12 * mm)
-        c.line(14 * mm, 12 * mm, 14 * mm, 55 * mm)
-
-        c.setStrokeColor(BLUE_LIGHT)
-        c.setLineWidth(0.9)
-        c.line(width - 6 * mm, 125 * mm, width - 22 * mm, 82 * mm)
-        c.line(6 * mm, height - 125 * mm, 22 * mm, height - 82 * mm)
-        c.restoreState()
-
-        # ===================== Header Logo =====================
-        logo_size = 16 * mm
-        logo_y = height - 28 * mm
-        logo_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "assets", "AgenticX-removebg-preview.png")
+        # ===================== Top Logo & Organization =====================
+        logo_size = 13 * mm
+        logo_path = os.path.join(assets_dir, "AgenticX-removebg-preview.png")
         try:
             logo_img = ImageReader(logo_path)
             c.drawImage(
                 logo_img,
                 width / 2 - logo_size / 2,
-                logo_y,
+                height - 21 * mm,
                 width=logo_size,
                 height=logo_size,
                 mask="auto",
@@ -919,104 +874,88 @@ class CertificateService:
         except Exception:
             pass
 
-        # ===================== Title =====================
-        c.setFillColor(NAVY)
-        c.setFont("Helvetica-Bold", 32)
-        c.drawCentredString(width / 2, height - 44 * mm, "CERTIFICATE")
+        c.setFillColor(NAVY_TEXT)
+        c.setFont("Helvetica-Bold", 15)
+        c.drawCentredString(width / 2, height - 28 * mm, "AGENTICX")
 
-        c.setFillColor(BLUE_MID)
-        c.setFont("Helvetica-Oblique", 15)
-        c.drawCentredString(width / 2, height - 52 * mm, "Of Participation")
+        sub_text = "KNOWLEDGE SOLUTIONS LLP"
+        c.setFont("Helvetica", 7.5)
+        sub_w = c.stringWidth(sub_text, "Helvetica", 7.5)
+        sub_y = height - 33 * mm
+        c.setFillColor(NAVY_TEXT)
+        c.drawCentredString(width / 2, sub_y, sub_text)
+
+        c.setStrokeColor(TEAL_LINE)
+        c.setLineWidth(0.7)
+        c.line(width / 2 - sub_w / 2 - 14 * mm, sub_y + 1 * mm, width / 2 - sub_w / 2 - 3 * mm, sub_y + 1 * mm)
+        c.line(width / 2 + sub_w / 2 + 3 * mm, sub_y + 1 * mm, width / 2 + sub_w / 2 + 14 * mm, sub_y + 1 * mm)
+
+        # ===================== Title & Ribbon =====================
+        c.setFillColor(NAVY_TEXT)
+        c.setFont("Times-Roman", 33)
+        c.drawCentredString(width / 2, height - 63 * mm, "C E R T I F I C A T E")
+
+        c.setFillColor(HexColor("#FFFFFF"))
+        c.setFont("Helvetica-Bold", 10)
+        c.drawCentredString(width / 2, height - 78.2 * mm, "O F   P A R T I C I P A T I O N")
 
         # ===================== Recipient =====================
-        c.setFillColor(DARK_TEXT)
-        c.setFont("Helvetica", 11)
-        c.drawCentredString(width / 2, height - 67 * mm, "This Certificate Is Presented To")
+        c.setFillColor(NAVY_TEXT)
+        c.setFont("Helvetica", 9.5)
+        c.drawCentredString(width / 2, height - 94 * mm, "T H I S   C E R T I F I C A T E   I S   P R O U D L Y   P R E S E N T E D   T O")
 
-        recipient_name = data["recipientName"]
-        name_font = "Helvetica-BoldOblique"
-        name_size = 26
-        while c.stringWidth(recipient_name, name_font, name_size) > 200 * mm and name_size > 16:
+        recipient_name = (data["recipientName"] or "").upper()
+        name_font = "Times-Bold"
+        name_size = 22
+        while c.stringWidth(recipient_name, name_font, name_size) > 175 * mm and name_size > 14:
             name_size -= 1
-        c.setFillColor(BLUE_DARK)
+        c.setFillColor(NAVY_TEXT)
         c.setFont(name_font, name_size)
-        c.drawCentredString(width / 2, height - 83 * mm, recipient_name)
-
-        c.setStrokeColor(NAVY)
-        c.setLineWidth(1.0)
-        c.line(width / 2 - 78 * mm, height - 87 * mm, width / 2 + 78 * mm, height - 87 * mm)
+        c.drawCentredString(width / 2, height - 110 * mm, recipient_name)
 
         # ===================== Body Text =====================
         body_style = ParagraphStyle(
             "ParticipationBody",
             fontName="Helvetica",
-            fontSize=11.5,
-            leading=18,
+            fontSize=10.5,
+            leading=16,
             textColor=DARK_TEXT,
             alignment=1,
         )
         p = Paragraph(data["bodyText"], body_style)
-        pw, ph = p.wrap(195 * mm, 48 * mm)
-        p.drawOn(c, (width - 195 * mm) / 2, height - 94 * mm - ph)
+        pw, ph = p.wrap(185 * mm, 44 * mm)
+        p.drawOn(c, (width - 185 * mm) / 2, height - 122 * mm - ph)
 
-        # ===================== Bottom Row: QR (Left), Seal (Center), Signature (Right) =====================
+        # ===================== Bottom Left: QR Verification =====================
         qr_img = build_qr_image_from_url(verification_url)
         if qr_img is not None:
-            qr_size = 22 * mm
-            qr_x = 32 * mm
-            qr_y = 26 * mm
-            c.setStrokeColor(HAIRLINE)
-            c.setLineWidth(0.6)
-            c.roundRect(qr_x - 3 * mm, qr_y - 8 * mm, qr_size + 6 * mm, qr_size + 11 * mm, 2 * mm, fill=0, stroke=1)
+            qr_size = 17.5 * mm
+            qr_x = 42.5 * mm
+            qr_y = 22.8 * mm
             c.drawImage(qr_img, qr_x, qr_y, width=qr_size, height=qr_size)
-            c.setFont("Helvetica-Bold", 7)
-            c.setFillColor(NAVY)
-            c.drawString(qr_x - 1 * mm, qr_y - 4 * mm, "Scan to verify")
-            c.setFont("Helvetica", 6.5)
-            c.setFillColor(GREY_TEXT)
-            c.drawString(qr_x - 1 * mm, qr_y - 7 * mm, f"ID: {data['certificateId']}")
 
-        # Gold Seal Emblem (Center)
-        seal_cx = width / 2
-        seal_cy = 34 * mm
-        c.saveState()
-        c.setFillColor(GOLD_DARK)
-        r_left = c.beginPath()
-        r_left.moveTo(seal_cx - 6 * mm, seal_cy - 6 * mm)
-        r_left.lineTo(seal_cx - 10 * mm, seal_cy - 18 * mm)
-        r_left.lineTo(seal_cx - 4 * mm, seal_cy - 15 * mm)
-        r_left.lineTo(seal_cx - 1 * mm, seal_cy - 18 * mm)
-        r_left.lineTo(seal_cx - 1 * mm, seal_cy - 6 * mm)
-        r_left.close()
-        c.drawPath(r_left, fill=1, stroke=0)
+        text_x = 71 * mm
+        c.setFont("Helvetica-Bold", 8.5)
+        c.setFillColor(NAVY_TEXT)
+        c.drawString(text_x, 34 * mm, "SCAN TO VERIFY")
 
-        r_right = c.beginPath()
-        r_right.moveTo(seal_cx + 6 * mm, seal_cy - 6 * mm)
-        r_right.lineTo(seal_cx + 10 * mm, seal_cy - 18 * mm)
-        r_right.lineTo(seal_cx + 4 * mm, seal_cy - 15 * mm)
-        r_right.lineTo(seal_cx + 1 * mm, seal_cy - 18 * mm)
-        r_right.lineTo(seal_cx + 1 * mm, seal_cy - 6 * mm)
-        r_right.close()
-        c.drawPath(r_right, fill=1, stroke=0)
+        id_label = f"ID: {data['certificateId']}"
+        c.setFont("Helvetica", 8)
+        id_w = c.stringWidth(id_label, "Helvetica", 8) + 6 * mm
+        c.setFillColor(PILL_BG)
+        c.roundRect(text_x - 1 * mm, 24.5 * mm, id_w, 6.5 * mm, 3 * mm, fill=1, stroke=0)
+        c.setFillColor(NAVY_TEXT)
+        c.drawString(text_x + 2 * mm, 26.5 * mm, id_label)
 
-        c.setFillColor(GOLD)
-        c.setStrokeColor(GOLD_DARK)
-        c.setLineWidth(1.2)
-        c.circle(seal_cx, seal_cy, 10 * mm, fill=1, stroke=1)
-        c.setStrokeColor(HexColor("#FFF6D6"))
-        c.setLineWidth(0.8)
-        c.circle(seal_cx, seal_cy, 7.5 * mm, fill=0, stroke=1)
-        c.restoreState()
-
-        # Signature (Right)
-        sig_cx = width - 64 * mm
-        sig_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "assets", "signature.png")
+        # ===================== Bottom Right: Signature =====================
+        sig_cx = 218 * mm
+        sig_path = os.path.join(assets_dir, "signature.png")
         try:
             sig_img = ImageReader(sig_path)
             c.drawImage(
                 sig_img,
                 sig_cx - 18 * mm,
-                34 * mm,
+                35.5 * mm,
                 width=36 * mm,
                 height=12 * mm,
                 mask="auto",
@@ -1025,16 +964,12 @@ class CertificateService:
         except Exception:
             pass
 
-        c.setStrokeColor(NAVY)
-        c.setLineWidth(0.8)
-        c.line(sig_cx - 26 * mm, 33 * mm, sig_cx + 26 * mm, 33 * mm)
-
         c.setFont("Helvetica-Bold", 10.5)
-        c.setFillColor(NAVY)
-        c.drawCentredString(sig_cx, 28 * mm, data.get("signatoryName", "Anju Muraleedharan"))
+        c.setFillColor(NAVY_TEXT)
+        c.drawCentredString(sig_cx, 28.5 * mm, data.get("signatoryName", "Anju Muraleedharan"))
         c.setFont("Helvetica", 9)
         c.setFillColor(GREY_TEXT)
-        c.drawCentredString(sig_cx, 23.5 * mm, data.get("signatoryTitle", "Managing Partner"))
+        c.drawCentredString(sig_cx, 24 * mm, data.get("signatoryTitle", "Managing Partner"))
 
         c.showPage()
         c.save()
