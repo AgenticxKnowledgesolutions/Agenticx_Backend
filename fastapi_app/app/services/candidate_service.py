@@ -312,6 +312,7 @@ class CandidateService:
             standard_course_fee=standard_course_fee,
             final_payable_amount=standard_course_fee,
             college_name=data.get("college_name"),
+            college_address=data.get("college_address"),
             date_of_birth=data.get("date_of_birth"),
             gender=data.get("gender"),
             reference_details=data.get("reference_details"),
@@ -433,7 +434,7 @@ class CandidateService:
         for key in [
             "full_name", "email", "phone", "whatsapp_number", "address", 
             "emergency_contact", "qualification", "blood_group", "course_applied", 
-            "mode_of_learning", "college_name", "date_of_birth", "gender", 
+            "mode_of_learning", "college_name", "college_address", "date_of_birth", "gender", 
             "reference_details", "languages_known", "parent_guardian_name", 
             "parent_guardian_occupation", "registration_transaction_id"
         ]:
@@ -638,6 +639,7 @@ class CandidateService:
             languages_known=base_candidate.languages_known,
             # Common Academic Information
             college_name=base_candidate.college_name,
+            college_address=base_candidate.college_address,
             qualification=base_candidate.qualification,
             university_name=base_candidate.university_name,
             sslc_details=base_candidate.sslc_details,
@@ -1129,7 +1131,7 @@ class CandidateService:
 
         updatable_fields = [
             "sslc_details", "plus_two_details", "diploma_details", "ug_details", "pg_details",
-            "university_name", "college_name", "qualification", "academic_percentage",
+            "university_name", "college_name", "college_address", "qualification", "academic_percentage",
             "academic_cgpa", "passing_year", "academic_status"
         ]
         updated_keys = []

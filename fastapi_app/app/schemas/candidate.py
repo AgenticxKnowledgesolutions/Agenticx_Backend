@@ -16,6 +16,7 @@ class CandidateCreate(BaseModel):
     course_applied: Optional[str] = Field(None, max_length=255)
     mode_of_learning: Optional[str] = Field(None, max_length=100)
     college_name: Optional[str] = Field(None, max_length=255)
+    college_address: Optional[str] = None
     date_of_birth: Optional[datetime] = None
     gender: Optional[str] = Field(None, max_length=50)
     reference_details: Optional[str] = None
@@ -182,6 +183,7 @@ class CandidateAcademicInfoUpdate(BaseModel):
     pg_details: Optional[str] = None
     university_name: Optional[str] = Field(None, max_length=255)
     college_name: Optional[str] = Field(None, max_length=255)
+    college_address: Optional[str] = None
     qualification: Optional[str] = Field(None, max_length=255)
     academic_percentage: Optional[float] = Field(None, ge=0, le=100)
     academic_cgpa: Optional[float] = Field(None, ge=0, le=10)
@@ -241,4 +243,15 @@ class CandidateCertificateInfoUpdate(BaseModel):
     certificate_title_override: Optional[str] = Field(None, max_length=255)
     certificate_completion_date: Optional[datetime] = None
     certificate_issue_date: Optional[datetime] = None
+
+
+class ConfirmationLetterGenerateRequest(BaseModel):
+    addressed_to: Optional[str] = Field("The Principal / Internship Coordinator", max_length=255)
+    college_name: Optional[str] = Field(None, max_length=255)
+    college_address: Optional[str] = None
+    mode: Optional[str] = Field(None, max_length=100)
+    duration: Optional[str] = Field(None, max_length=100)
+    domain: Optional[str] = Field(None, max_length=255)
+    start_date: Optional[str] = Field(None, max_length=100)
+    issue_date: Optional[str] = Field(None, max_length=100)
 

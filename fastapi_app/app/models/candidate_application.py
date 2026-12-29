@@ -38,6 +38,7 @@ class CandidateApplication(Base):
     course_applied: Mapped[str | None] = mapped_column(Text, nullable=True)
     mode_of_learning: Mapped[str | None] = mapped_column(String(100), nullable=True)
     college_name: Mapped[str | None] = mapped_column(Text, nullable=True)
+    college_address: Mapped[str | None] = mapped_column(Text, nullable=True)
     date_of_birth: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     gender: Mapped[str | None] = mapped_column(String(50), nullable=True)
     reference_details: Mapped[str | None] = mapped_column(Text, nullable=True)
