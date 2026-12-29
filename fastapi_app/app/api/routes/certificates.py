@@ -25,8 +25,9 @@ router = APIRouter(prefix="/certificates", tags=["certificates"])
 async def _query_valid_certificates_by_email_dob(
     db: AsyncSession,
     payload: CertificateFetchRequest,
+    include_confirmation_letters: bool = False,
 ) -> List[CandidateApplication]:
-    """Find all valid, non-deleted certificates matching candidate email and date of birth."""
+    """Find all valid, non-deleted certificates (and optionally confirmation letters) matching email and DOB."""
     email = payload.email.strip().lower()
     try:
         dob = datetime.strptime(payload.dob, "%Y-%m-%d").date()
@@ -36,12 +37,21 @@ async def _query_valid_certificates_by_email_dob(
             detail="Invalid date of birth format. Must be YYYY-MM-DD.",
         )
 
+    doc_filter = (
+        or_(
+            CandidateApplication.certificate_status == "valid",
+            CandidateApplication.confirmation_letter_url.isnot(None),
+        )
+        if include_confirmation_letters
+        else (CandidateApplication.certificate_status == "valid")
+    )
+
     stmt = (
         select(CandidateApplication)
         .where(
             func.date(CandidateApplication.date_of_birth) == dob,
             func.lower(CandidateApplication.email) == email,
-            CandidateApplication.certificate_status == "valid",
+            doc_filter,
             CandidateApplication.is_deleted == False,
         )
         .order_by(
@@ -53,7 +63,11 @@ async def _query_valid_certificates_by_email_dob(
     return list(res.scalars().all())
 
 
-def _to_certificate_fetch_response(matched_candidate: CandidateApplication) -> CertificateFetchResponse:
+def _to_certificate_fetch_response(
+    matched_candidate: CandidateApplication,
+    course_override: str | None = None,
+    url_override: str | None = None,
+) -> CertificateFetchResponse:
     """Map a CandidateApplication row to CertificateFetchResponse."""
     date_str = (
         matched_candidate.completed_at.strftime("%B %d, %Y")
@@ -62,9 +76,9 @@ def _to_certificate_fetch_response(matched_candidate: CandidateApplication) -> C
     )
     return CertificateFetchResponse(
         name=matched_candidate.full_name,
-        course=matched_candidate.course_applied or "Professional Certification Program",
+        course=course_override or matched_candidate.course_applied or "Professional Certification Program",
         completion_date=date_str,
-        certificate_url=matched_candidate.certificate_url or "",
+        certificate_url=url_override if url_override is not None else (matched_candidate.certificate_url or ""),
         certificate_id=matched_candidate.application_number or matched_candidate.certificate_id or "",
     )
 
@@ -80,7 +94,7 @@ async def fetch_certificate(
 
     Rate-limited to prevent brute forcing.
     """
-    matches = await _query_valid_certificates_by_email_dob(db, payload)
+    matches = await _query_valid_certificates_by_email_dob(db, payload, include_confirmation_letters=False)
     if not matches:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -96,14 +110,27 @@ async def fetch_all_certificates(
     payload: CertificateFetchRequest,
     db: AsyncSession = Depends(get_db),
 ):
-    """Public endpoint to fetch all generated certificates matching candidate email and date of birth."""
-    matches = await _query_valid_certificates_by_email_dob(db, payload)
-    if not matches:
+    """Public endpoint to fetch all generated certificates and confirmation letters matching email and DOB."""
+    matches = await _query_valid_certificates_by_email_dob(db, payload, include_confirmation_letters=True)
+    items: List[CertificateFetchResponse] = []
+    for c in matches:
+        course_name = c.course_applied or "Professional Certification Program"
+        if c.certificate_status == "valid" and c.certificate_url:
+            items.append(_to_certificate_fetch_response(c))
+        if c.confirmation_letter_url:
+            items.append(
+                _to_certificate_fetch_response(
+                    c,
+                    course_override=f"{course_name} — Confirmation Letter",
+                    url_override=c.confirmation_letter_url,
+                )
+            )
+    if not items:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="No candidate matches the provided email and date of birth.",
         )
-    return [_to_certificate_fetch_response(c) for c in matches]
+    return items
 
 @router.get("/verify", response_model=CertificateVerifyResponse)
 async def verify_certificate_by_token(
