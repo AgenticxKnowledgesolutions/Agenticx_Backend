@@ -817,6 +817,44 @@ class CandidateService:
         return candidate
 
     @classmethod
+    async def delete_confirmation_letter(
+        cls,
+        db: AsyncSession,
+        candidate_id: str,
+        user_email: Optional[str] = "Admin",
+    ) -> CandidateApplication:
+        """Delete a candidate's confirmation letter from storage and clear confirmation_letter_url."""
+        stmt = select(CandidateApplication).where(
+            CandidateApplication.id == candidate_id,
+            CandidateApplication.is_deleted == False,
+        )
+        res = await db.execute(stmt)
+        candidate = res.scalar_one_or_none()
+        if not candidate:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Candidate not found")
+
+        if candidate.confirmation_letter_url:
+            try:
+                await candidate_upload_service.delete_file(candidate.confirmation_letter_url)
+            except Exception as e:
+                logger.warning(f"Failed to delete confirmation letter file for candidate {candidate.id}: {e}")
+
+        candidate.confirmation_letter_url = None
+        candidate.document_status = cls.calculate_document_status(candidate)
+        candidate.updated_at = datetime.utcnow()
+
+        await cls.add_timeline_event(
+            db,
+            candidate.id,
+            "Confirmation Letter Removed",
+            f"Confirmation letter removed by {user_email}.",
+            user_email,
+        )
+        await db.commit()
+        await db.refresh(candidate)
+        return candidate
+
+    @classmethod
     async def get_applications(
         cls,
         db: AsyncSession,

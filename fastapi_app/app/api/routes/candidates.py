@@ -416,6 +416,20 @@ async def generate_confirmation_letter(
     }
 
 
+@router.delete("/{id}/confirmation-letter", status_code=status.HTTP_200_OK)
+async def delete_confirmation_letter(
+    id: str,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    """Admin: delete the candidate's confirmation letter from storage and clear confirmation_letter_url."""
+    await CandidateService.delete_confirmation_letter(db, id, user_email=current_user.email)
+    return {
+        "success": True,
+        "detail": "Confirmation letter removed",
+    }
+
+
 @router.get("/{id}")
 async def get_candidate(
     id: str,
